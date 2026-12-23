@@ -144,6 +144,26 @@
   }
   #status { padding: 40px; text-align: center; color: var(--muted); }
   #status button { margin-top: 12px; }
+  /* loading: placeholder columns on first open; on a refresh the old board stays, dimmed */
+  #status.skeleton { display: flex; gap: 12px; padding: 16px; overflow: hidden; }
+  .skeleton .bone { background: var(--border); border-radius: 6px; animation: pulse 1.4s ease-in-out infinite; }
+  .skeleton .bone.head { width: 45%; height: 14px; margin: 12px; }
+  .skeleton .bone.card-bone { height: 64px; margin: 0 8px 8px; background: var(--card); box-shadow: var(--shadow); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #refresh:disabled { cursor: default; opacity: .55; }
+  #board, #shelf, #filters { transition: opacity .15s; }
+  body.refreshing :is(#board, #shelf, #filters) { opacity: .55; }
+  header { position: relative; }
+  body.refreshing header::after {
+    content: ""; position: absolute; inset: auto 0 -1px; height: 3px;
+    background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 30% 100%;
+    animation: progress 1.2s ease-in-out infinite;
+  }
+  @keyframes progress { from { background-position-x: -45%; } to { background-position-x: 145%; } }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton .bone { animation: none; }
+    body.refreshing header::after { animation: none; background-size: 100% 100%; }
+  }
   /* modal */
   .backdrop {
     position: fixed; inset: 0; background: rgba(9,30,66,.5); display: flex;
@@ -199,7 +219,7 @@
 </header>
 
 <div id="filters" style="display:none"></div>
-<div id="status">Loading…</div>
+<div id="status" role="status"></div>
 <div id="board" style="display:none"></div>
 <div id="shelf" style="display:none"></div>
 <div id="toasts"></div>
@@ -207,7 +227,9 @@
 <script>
 "use strict";
 const api = {
-  board: () => fetch("/nanban/api/board").then(r => r.ok ? r.json() : Promise.reject(new Error("Failed to load board"))),
+  // no-store: when Chrome restores a tab it answers requests made during page load
+  // from its cache, so launching the board could replay an old copy.
+  board: () => fetch("/nanban/api/board", { cache: "no-store" }).then(r => r.ok ? r.json() : Promise.reject(new Error("Failed to load board"))),
   post: (path, body) => fetch(path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   }).then(async r => {
@@ -724,6 +746,10 @@ function renderFilters() {
   }
 }
 
+function labelTrayToggle() {
+  trayToggleEl.textContent = hideTrayed ? "Show trayed" : "Hide trayed";
+}
+
 function render() {
   boardEl.innerHTML = "";
   const trayed = trayedIds();
@@ -733,7 +759,7 @@ function render() {
     (activeAssignees.size === 0 || (c.assignees || []).some(n => activeAssignees.has(n))) &&
     (!hideTrayed || !trayed.has(String(c.id)))
   );
-  trayToggleEl.textContent = hideTrayed ? "Show trayed" : "Hide trayed";
+  labelTrayToggle();
   state.columns.forEach(colName => {
     const col = document.createElement("div");
     col.className = "col" + (colName === "Done" ? " col-done" : "");
@@ -1491,12 +1517,52 @@ boardEl.addEventListener("touchmove", e => {
 }, { passive: false });
 
 // ---- load ----
-async function load() {
-  statusEl.style.display = ""; statusEl.textContent = "Loading…";
+const STALE_MS = 5 * 60 * 1000; // returning to the tab after this long re-fetches
+const refreshBtn = document.getElementById("refresh");
+let loading = null;       // the load in flight, shared by every caller
+let loadedAt = 0;         // last successful load; 0 = no board on screen yet
+let addedWhileLoading = [];
+
+function load() {
+  loading ??= loadBoard().finally(() => { loading = null; });
+  return loading;
+}
+
+// The incoming board replaces `state` wholesale, so anything dragged or reordered
+// mid-load would snap back. Lock those surfaces until it lands.
+function setBusy(on) {
+  for (const el of [boardEl, shelfEl, filtersEl]) el.inert = on;
+  boardEl.setAttribute("aria-busy", String(on));
+  refreshBtn.disabled = on;
+  document.body.classList.toggle("refreshing", on && loadedAt > 0);
+}
+
+function showSkeleton() {
+  labelTrayToggle();
   boardEl.style.display = "none";
   shelfEl.style.display = "none";
+  statusEl.style.display = "";
+  statusEl.className = "skeleton";
+  statusEl.setAttribute("aria-label", "Loading");
+  statusEl.innerHTML = [3, 4, 2, 1, 3].map(n =>
+    `<div class="col"><div class="bone head"></div>${'<div class="bone card-bone"></div>'.repeat(n)}</div>`).join("");
+}
+
+function clearSkeleton() {
+  statusEl.className = "";
+  statusEl.removeAttribute("aria-label");
+  statusEl.innerHTML = "";
+}
+
+async function loadBoard() {
+  addedWhileLoading = [];
+  setBusy(true);
+  if (!loadedAt) showSkeleton();
   try {
-    state = await api.board();
+    const next = await api.board();
+    const ids = new Set(next.cards.map(c => String(c.id)));
+    next.cards.push(...addedWhileLoading.filter(c => !ids.has(String(c.id))));
+    state = next;
     state.project_order = (state.project_order || []).map(String);
     state.people = state.people || {};
     state.trays = state.trays || {};
@@ -1513,24 +1579,37 @@ async function load() {
         .filter(n => liveNames.has(n)).forEach(n => activeAssignees.add(n));
     } catch {}
     saveAssignees();
+    clearSkeleton();
     statusEl.style.display = "none";
     boardEl.style.display = "";
     shelfEl.style.display = "";
     renderFilters();
     render();
+    loadedAt = Date.now();
   } catch (err) {
+    if (loadedAt) { toast("Couldn't refresh. " + err.message); return; }
     boardEl.style.display = "none";
     statusEl.style.display = "";
-    statusEl.innerHTML = "";
+    clearSkeleton();
     statusEl.append("Couldn't load the board. " + err.message);
     const b = document.createElement("button");
     b.textContent = "Retry"; b.onclick = load;
     statusEl.appendChild(document.createElement("br"));
     statusEl.appendChild(b);
+  } finally {
+    setBusy(false);
   }
 }
 
-document.getElementById("refresh").onclick = load;
+refreshBtn.onclick = load;
+
+// A tab left open, or revived from memory by Back, never re-runs this script.
+// Hold off while something is being typed: a new board would orphan the card being edited.
+const isTyping = () => !!document.querySelector(".backdrop, .tray-name-input");
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - loadedAt > STALE_MS && !isTyping()) load();
+});
+window.addEventListener("pageshow", e => { if (e.persisted && !isTyping()) load(); });
 
 // ---- add task modal ----
 document.getElementById("add").onclick = openModal;
@@ -1606,6 +1685,7 @@ function openModal() {
           .reduce((m, c) => Math.max(m, c.position), -1);
         if (card.position == null) card.position = maxPos + 1;
         state.cards.push(card);
+        if (loading) addedWhileLoading.push(card);
         renderFilters();
         render();
       }
