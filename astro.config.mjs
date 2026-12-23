@@ -3,7 +3,6 @@ import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@astrojs/react';
 import markdoc from '@astrojs/markdoc';
-import icon from 'astro-icon';
 import keystatic from '@keystatic/astro';
 import sitemap from '@astrojs/sitemap';
 import vercel from '@astrojs/vercel';
@@ -25,7 +24,6 @@ export default defineConfig({
   integrations: [
     react(),
     markdoc(),
-    icon(),
     sitemap(),
     keystatic(),
   ],
