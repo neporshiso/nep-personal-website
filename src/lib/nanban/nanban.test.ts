@@ -179,7 +179,7 @@ describe('nanban board script', () => {
   });
 
   it('boots against the stubbed board endpoint', () => {
-    expect(fetchMock).toHaveBeenCalledWith('/nanban/api/board');
+    expect(fetchMock).toHaveBeenCalledWith('/nanban/api/board', { cache: 'no-store' });
     expect(document.getElementById('status')!.style.display).toBe('none');
     expect(document.querySelectorAll('#board .col').length).toBe(3);
     expect(nb().state.cards).toHaveLength(2);
