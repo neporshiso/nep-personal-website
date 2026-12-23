@@ -6,6 +6,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Dependabot PRs need a build, test and type-check result before merging.
+  pull_request:
 
 # Read-only. This workflow must never write to the repo, open PRs, or deploy.
 permissions:
@@ -28,8 +30,8 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v7
         with:
-          # engines.node floor, and the runtime Vercel actually deploys to.
-          node-version: '22.12.0'
+          # Reads engines.node, the same value Vercel builds and deploys with.
+          node-version-file: package.json
           cache: pnpm
 
       - name: Install

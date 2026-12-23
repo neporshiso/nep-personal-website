@@ -2,7 +2,7 @@
 
 ## Commands
 
-This is a pnpm workspace (Node >= 22.12.0). All commands run from the repo root unless noted.
+This is a pnpm workspace (Node 24.x). All commands run from the repo root unless noted.
 
 ```bash
 pnpm install            # install deps
