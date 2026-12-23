@@ -29,7 +29,9 @@ if (Astro.request.method === 'POST') {
     <title>Nanban — login</title>
     <style>
       body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #1d2021; color: #ebdbb2; }
-      form { display: flex; gap: 0.5rem; }
+      form { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+      label { grid-column: 1 / -1; }
+      .username { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
       input, button { font: inherit; padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid #504945; background: #282828; color: inherit; }
       p.err { color: #fb4934; }
     </style>
@@ -37,10 +39,22 @@ if (Astro.request.method === 'POST') {
   <body>
     <div>
       <form method="post">
-        <input type="password" name="password" autofocus autocomplete="current-password" placeholder="Password" />
+        {/* Fixed username so password managers save and match one named login. The server ignores it. */}
+        <input class="username" type="text" name="username" value="nanban" autocomplete="username" readonly tabindex="-1" aria-hidden="true" />
+        <label for="password">Password</label>
+        <input
+          type="password"
+          id="password"
+          name="password"
+          autocomplete="current-password"
+          required
+          autofocus
+          aria-invalid={error ? 'true' : undefined}
+          aria-describedby={error ? 'login-error' : undefined}
+        />
         <button type="submit">Enter</button>
       </form>
-      {error && <p class="err">{error}</p>}
+      {error && <p class="err" id="login-error" role="alert">{error}</p>}
     </div>
   </body>
 </html>
