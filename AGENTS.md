@@ -51,6 +51,13 @@ Content schemas are defined **twice** and must stay in sync:
 
 If you change a field in one, change it in the other. Both files have a header comment noting this. A drift here surfaces as either build-time Zod errors or silently-missing fields in the CMS.
 
+The Keystatic side must be **at least as strict** as the Zod side: Keystatic commits to `main`, so
+a value it accepts and Zod rejects saves cleanly and then breaks every deploy until it is fixed.
+`src/lib/keystatic.test.ts` enforces this; a new field needs a sample value there.
+
+Covers live at `src/assets/{books,podcasts}/<slug>/coverImage.<ext>`. Keystatic assumes the per-entry
+folder without checking, so a flat `<slug>.jpg` makes every delete and save of that entry fail.
+
 ### Markdoc rendering
 
 Markdoc is the prose format (chosen for its strict, validated syntax). Syntax highlighting is configured in `markdoc.config.mjs` using Shiki with Gruvbox themes (light/dark). When adding code blocks or custom Markdoc tags, that's the file to edit.
