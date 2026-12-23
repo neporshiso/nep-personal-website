@@ -7,6 +7,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # @astrojs/check supports TypeScript 5 and 6 only. Remove once it supports 7.
+      - dependency-name: typescript
+        versions: ['>=7']
     groups:
       npm-version-updates:
         applies-to: version-updates
